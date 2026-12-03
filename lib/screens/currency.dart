@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
-import '../widgets/converter_widgets.dart';
+
+import '../data/currency/currency_converter.dart';
+import '../utils/numeric_input.dart';
+import '../widgets/conversion_card.dart';
+import '../widgets/custom_numeric_keypad.dart';
+import '../widgets/selection_sheet.dart';
 
 class CurrencyScreen extends StatefulWidget {
   const CurrencyScreen({super.key});
@@ -8,105 +13,117 @@ class CurrencyScreen extends StatefulWidget {
   State<CurrencyScreen> createState() => _CurrencyScreenState();
 }
 
-class _CurrencyScreenState extends State<CurrencyScreen> {
-  final Map<String, String> _currencyNames = const {
-    'USD': 'US Dollar',
-    'EUR': 'Euro',
-    'JOD': 'Jordanian Dinar',
-    'SAR': 'Saudi Riyal',
-    'GBP': 'British Pound',
-  };
-
-  final Map<String, double> _usdRates = const {
-    'USD': 1.0,
-    'EUR': 0.92,
-    'JOD': 0.709,
-    'SAR': 3.75,
-    'GBP': 0.79,
-  };
-
+class _CurrencyScreenState extends State<CurrencyScreen>
+    with NumericInputState<CurrencyScreen> {
   String _fromCode = 'USD';
   String _toCode = 'EUR';
-  String _inputText = '100';
+
+  List<Currency> _currencies = const [];
+  RateTable? _rateTable;
+  bool _isLoading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  /// Loads the currency list and a full USD-based rate table in one go.
+  ///
+  /// Cross rates are derived locally, so changing the pair never triggers
+  /// another network request.
+  Future<void> _loadData() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final currencies = await fetchCurrencies();
+      final rateTable = await fetchRateTable(base: 'USD');
+
+      if (!mounted) return;
+      setState(() {
+        _currencies = currencies;
+        _rateTable = rateTable;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      final message = error.toString();
+      setState(() {
+        _error = message;
+        _isLoading = false;
+      });
+
+      if (_rateTable != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not refresh rates: $message')),
+        );
+      }
+    }
+  }
 
   double get _rateFromTo {
-    final fromRate = _usdRates[_fromCode] ?? 1.0;
-    final toRate = _usdRates[_toCode] ?? 1.0;
+    final table = _rateTable;
+    if (table == null) return 0;
+
+    final fromRate = table.rateOf(_fromCode);
+    final toRate = table.rateOf(_toCode);
+    if (fromRate == null || toRate == null || fromRate == 0) return 0;
+
     return toRate / fromRate;
   }
 
   String get _convertedResultText {
-    final amount = double.tryParse(_inputText) ?? 0.0;
-    final result = amount * _rateFromTo;
-    return result.toStringAsFixed(2);
+    final amount = double.tryParse(inputText) ?? 0.0;
+    return (amount * _rateFromTo).toStringAsFixed(2);
   }
 
-  void _onKeyPressed(String key) {
-    setState(() {
-      if (key == '.') {
-        if (_inputText.contains('.')) return;
-        _inputText = _inputText.isEmpty ? '0.' : '$_inputText.';
-        return;
-      }
-      if (_inputText == '0') {
-        _inputText = key;
-      } else if (_inputText.length < 12) {
-        _inputText += key;
-      }
-    });
-  }
-
-  void _onBackspace() {
-    setState(() {
-      if (_inputText.length <= 1) {
-        _inputText = '0';
-      } else {
-        _inputText = _inputText.substring(0, _inputText.length - 1);
-      }
-    });
+  String _nameFor(String code) {
+    for (final currency in _currencies) {
+      if (currency.code == code) return currency.name;
+    }
+    return code;
   }
 
   void _swapCurrencies() {
     setState(() {
-      final temp = _fromCode;
+      final from = _fromCode;
       _fromCode = _toCode;
-      _toCode = temp;
+      _toCode = from;
     });
   }
 
   Future<void> _pickCurrency({required bool isFrom}) async {
-    final codes = _currencyNames.keys.toList();
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showSelectionSheet<Currency>(
       context: context,
-      builder: (ctx) {
-        return ListView.builder(
-          itemCount: codes.length,
-          itemBuilder: (context, index) {
-            final code = codes[index];
-            return ListTile(
-              title: Text(_currencyNames[code] ?? code),
-              subtitle: Text(code),
-              onTap: () => Navigator.pop(ctx, code),
-            );
-          },
-        );
-      },
+      items: _currencies,
+      titleBuilder: (currency) => currency.name,
+      subtitleBuilder: (currency) => currency.code,
     );
 
-    if (picked != null) {
-      setState(() {
-        if (isFrom) {
-          _fromCode = picked;
-        } else {
-          _toCode = picked;
-        }
-      });
-    }
+    if (picked == null) return;
+
+    setState(() {
+      if (isFrom) {
+        _fromCode = picked.code;
+      } else {
+        _toCode = picked.code;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    if (_rateTable == null) {
+      return _StatusView(error: _error, onRetry: _loadData);
+    }
+
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Column(
       children: [
@@ -115,36 +132,56 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
           children: [
             Text(
               'Currency',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-            ),
-            TextButton.icon(
-              onPressed: _swapCurrencies,
-              icon: Icon(Icons.swap_vert, size: 18, color: colorScheme.primary),
-              label: Text(
-                'Swap',
-                style: TextStyle(
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
               ),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Refresh rates',
+                  onPressed: _isLoading ? null : _loadData,
+                  icon: _isLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh, size: 20),
+                ),
+                TextButton.icon(
+                  onPressed: _swapCurrencies,
+                  icon: Icon(
+                    Icons.swap_vert,
+                    size: 18,
+                    color: colorScheme.primary,
+                  ),
+                  label: Text(
+                    'Swap',
+                    style: TextStyle(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
         const SizedBox(height: 6),
         ConversionCard(
           headerLabel: 'From',
-          selectedTitle: _currencyNames[_fromCode] ?? _fromCode,
+          selectedTitle: _nameFor(_fromCode),
           subtitleCode: _fromCode,
-          valueText: _inputText,
+          valueText: inputText,
           isResultCard: false,
           onSelectTap: () => _pickCurrency(isFrom: true),
         ),
         const SizedBox(height: 10),
         ConversionCard(
           headerLabel: 'To',
-          selectedTitle: _currencyNames[_toCode] ?? _toCode,
+          selectedTitle: _nameFor(_toCode),
           subtitleCode: _toCode,
           valueText: _convertedResultText,
           isResultCard: true,
@@ -154,18 +191,74 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: Text(
-            '1 $_fromCode = ${_rateFromTo.toStringAsFixed(4)} $_toCode · Live/Cached Rate',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+            '1 $_fromCode = ${_rateFromTo.toStringAsFixed(4)} $_toCode'
+            ' · ${_formatDate(_rateTable!.date)}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
         const Spacer(),
         CustomNumericKeypad(
-          onKeyPressed: _onKeyPressed,
-          onBackspace: _onBackspace,
+          onKeyPressed: onKeyPressed,
+          onBackspace: onBackspace,
         ),
       ],
+    );
+  }
+
+  static String _formatDate(DateTime date) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+}
+
+/// Full-screen loading/error state shown before any rates are available.
+class _StatusView extends StatelessWidget {
+  const _StatusView({required this.error, required this.onRetry});
+
+  final String? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    if (error == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off, size: 48, color: theme.colorScheme.error),
+            const SizedBox(height: 12),
+            Text(
+              'Could not load exchange rates',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              error!,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
