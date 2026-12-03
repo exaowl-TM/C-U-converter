@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
-import '../widgets/converter_widgets.dart';
+
+import '../data/units/unit_converter.dart';
+import '../utils/numeric_input.dart';
+import '../widgets/conversion_card.dart';
+import '../widgets/custom_numeric_keypad.dart';
+import '../widgets/selection_sheet.dart';
 
 class UnitScreen extends StatefulWidget {
   const UnitScreen({super.key});
@@ -8,160 +13,90 @@ class UnitScreen extends StatefulWidget {
   State<UnitScreen> createState() => _UnitScreenState();
 }
 
-class _UnitScreenState extends State<UnitScreen> {
-  final Map<String, Map<String, String>> _categoryUnits = const {
-    'Length': {
-      'cm': 'Centimeter',
-      'm': 'Meter',
-      'km': 'Kilometer',
-    },
-    'Weight': {
-      'g': 'Gram',
-      'kg': 'Kilogram',
-      'lb': 'Pound',
-    },
-    'Time': {
-      's': 'Second',
-      'min': 'Minute',
-      'h': 'Hour',
-    },
-  };
+class _UnitScreenState extends State<UnitScreen>
+    with NumericInputState<UnitScreen> {
+  static const List<UnitCategory> _categories = UnitConverter.categories;
 
-  final Map<String, Map<String, double>> _toBaseFactor = const {
-    'Length': {
-      'cm': 0.01,
-      'm': 1.0,
-      'km': 1000.0,
-    },
-    'Weight': {
-      'g': 0.001,
-      'kg': 1.0,
-      'lb': 0.45359237,
-    },
-    'Time': {
-      's': 1.0,
-      'min': 60.0,
-      'h': 3600.0,
-    },
-  };
+  UnitCategory _category = _categories.first;
+  String _fromUnit = _categories.first.units.first.code;
+  String _toUnit = _categories.first.units[1].code;
 
-  String _selectedCategory = 'Length';
-  String _fromUnit = 'cm';
-  String _toUnit = 'm';
-  String _inputText = '100';
-
-  double get _unitRatio {
-    final factors = _toBaseFactor[_selectedCategory]!;
-    final fromFactor = factors[_fromUnit] ?? 1.0;
-    final toFactor = factors[_toUnit] ?? 1.0;
-    return fromFactor / toFactor;
-  }
+  double get _unitRatio => UnitConverter.convert(
+    category: _category,
+    fromCode: _fromUnit,
+    toCode: _toUnit,
+    value: 1,
+  );
 
   String get _convertedResultText {
-    final value = double.tryParse(_inputText) ?? 0.0;
-    final result = value * _unitRatio;
-    if (result == result.roundToDouble()) {
-      return result.toInt().toString();
+    final value = double.tryParse(inputText) ?? 0.0;
+    final result = UnitConverter.convert(
+      category: _category,
+      fromCode: _fromUnit,
+      toCode: _toUnit,
+      value: value,
+    );
+    return _formatNumber(result);
+  }
+
+  static String _formatNumber(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
     }
-    return result.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '');
+    return value.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
-  void _onKeyPressed(String key) {
-    setState(() {
-      if (key == '.') {
-        if (_inputText.contains('.')) return;
-        _inputText = _inputText.isEmpty ? '0.' : '$_inputText.';
-        return;
-      }
-      if (_inputText == '0') {
-        _inputText = key;
-      } else if (_inputText.length < 12) {
-        _inputText += key;
-      }
-    });
-  }
-
-  void _onBackspace() {
-    setState(() {
-      if (_inputText.length <= 1) {
-        _inputText = '0';
-      } else {
-        _inputText = _inputText.substring(0, _inputText.length - 1);
-      }
-    });
-  }
+  String _nameFor(String code) => _category.unitByCode(code)?.name ?? code;
 
   void _swapUnits() {
     setState(() {
-      final temp = _fromUnit;
+      final from = _fromUnit;
       _fromUnit = _toUnit;
-      _toUnit = temp;
+      _toUnit = from;
     });
   }
 
   Future<void> _pickCategory() async {
-    final categories = _categoryUnits.keys.toList();
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showSelectionSheet<UnitCategory>(
       context: context,
-      builder: (ctx) {
-        return ListView.builder(
-          itemCount: categories.length,
-          itemBuilder: (context, index) {
-            final cat = categories[index];
-            return ListTile(
-              title: Text(cat),
-              onTap: () => Navigator.pop(ctx, cat),
-            );
-          },
-        );
-      },
+      items: _categories,
+      titleBuilder: (category) => category.name,
     );
 
-    if (picked != null && picked != _selectedCategory) {
-      final keys = _categoryUnits[picked]!.keys.toList();
-      setState(() {
-        _selectedCategory = picked;
-        _fromUnit = keys.first;
-        _toUnit = keys.length > 1 ? keys[1] : keys.first;
-      });
-    }
+    if (picked == null || picked == _category) return;
+
+    setState(() {
+      _category = picked;
+      _fromUnit = picked.units.first.code;
+      _toUnit = picked.units.length > 1
+          ? picked.units[1].code
+          : picked.units.first.code;
+    });
   }
 
   Future<void> _pickUnit({required bool isFrom}) async {
-    final unitsMap = _categoryUnits[_selectedCategory]!;
-    final codes = unitsMap.keys.toList();
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showSelectionSheet<ConversionUnit>(
       context: context,
-      builder: (ctx) {
-        return ListView.builder(
-          itemCount: codes.length,
-          itemBuilder: (context, index) {
-            final code = codes[index];
-            return ListTile(
-              title: Text(unitsMap[code] ?? code),
-              subtitle: Text(code),
-              onTap: () => Navigator.pop(ctx, code),
-            );
-          },
-        );
-      },
+      items: _category.units,
+      titleBuilder: (unit) => unit.name,
+      subtitleBuilder: (unit) => unit.code,
     );
 
-    if (picked != null) {
-      setState(() {
-        if (isFrom) {
-          _fromUnit = picked;
-        } else {
-          _toUnit = picked;
-        }
-      });
-    }
+    if (picked == null) return;
+
+    setState(() {
+      if (isFrom) {
+        _fromUnit = picked.code;
+      } else {
+        _toUnit = picked.code;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final unitsMap = _categoryUnits[_selectedCategory]!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Column(
       children: [
@@ -177,13 +112,16 @@ class _UnitScreenState extends State<UnitScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _selectedCategory,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                      _category.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(width: 2),
-                    Icon(Icons.arrow_drop_down, color: colorScheme.onSurfaceVariant),
+                    Icon(
+                      Icons.arrow_drop_down,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ],
                 ),
               ),
@@ -204,16 +142,16 @@ class _UnitScreenState extends State<UnitScreen> {
         const SizedBox(height: 6),
         ConversionCard(
           headerLabel: 'From',
-          selectedTitle: unitsMap[_fromUnit] ?? _fromUnit,
+          selectedTitle: _nameFor(_fromUnit),
           subtitleCode: _fromUnit,
-          valueText: _inputText,
+          valueText: inputText,
           isResultCard: false,
           onSelectTap: () => _pickUnit(isFrom: true),
         ),
         const SizedBox(height: 10),
         ConversionCard(
           headerLabel: 'To',
-          selectedTitle: unitsMap[_toUnit] ?? _toUnit,
+          selectedTitle: _nameFor(_toUnit),
           subtitleCode: _toUnit,
           valueText: _convertedResultText,
           isResultCard: true,
@@ -223,16 +161,16 @@ class _UnitScreenState extends State<UnitScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: Text(
-            '1 $_fromUnit = ${_unitRatio.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '')} $_toUnit',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+            '1 $_fromUnit = ${_formatNumber(_unitRatio)} $_toUnit',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
         const Spacer(),
         CustomNumericKeypad(
-          onKeyPressed: _onKeyPressed,
-          onBackspace: _onBackspace,
+          onKeyPressed: onKeyPressed,
+          onBackspace: onBackspace,
         ),
       ],
     );

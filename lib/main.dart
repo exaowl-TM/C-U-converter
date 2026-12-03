@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'screens/currency.dart';
 import 'screens/unit.dart';
 
@@ -14,43 +15,31 @@ class MainApp extends StatefulWidget {
 }
 
 class _MainAppState extends State<MainApp> {
-  int selectedIndex = 0;
+  static const List<Widget> _pages = [CurrencyScreen(), UnitScreen()];
 
-  final List<Widget> pages = const [
-    CurrencyScreen(),
-    UnitScreen(),
-  ];
+  int _selectedIndex = 0;
+
+  void _onTabSelected(int index) {
+    setState(() => _selectedIndex = index);
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'C-U Converter',
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-        useMaterial3: true,
-      ),
+      theme: ThemeData(primarySwatch: Colors.blue, useMaterial3: true),
       home: Scaffold(
-        appBar: AppBar(
-          title: const Text('C-U Converter'),
-          centerTitle: true,
-        ),
+        appBar: AppBar(title: const Text('C-U Converter'), centerTitle: true),
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: IndexedStack(
-              index: selectedIndex,
-              children: pages,
-            ),
+            padding: const EdgeInsets.all(16),
+            child: IndexedStack(index: _selectedIndex, children: _pages),
           ),
         ),
         bottomNavigationBar: BottomNavigationBar(
-          currentIndex: selectedIndex,
-          onTap: (index) {
-            setState(() {
-              selectedIndex = index;
-            });
-          },
+          currentIndex: _selectedIndex,
+          onTap: _onTabSelected,
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.currency_exchange),
