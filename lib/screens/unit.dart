@@ -102,27 +102,41 @@ class _UnitScreenState extends State<UnitScreen>
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
           children: [
-            InkWell(
-              onTap: _pickCategory,
+            Material(
+              color: colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(8),
+              clipBehavior: Clip.antiAlias,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _category.name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                padding: const EdgeInsets.all(4),
+                child: InkWell(
+                  onTap: _pickCategory,
+
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 4,
+                      horizontal: 2,
                     ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Icons.arrow_drop_down,
-                      color: colorScheme.onSurfaceVariant,
+
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _category.name,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.arrow_drop_down,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
