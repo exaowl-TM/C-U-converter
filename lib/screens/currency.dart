@@ -103,6 +103,7 @@ class _CurrencyScreenState extends State<CurrencyScreen>
       items: _currencies,
       titleBuilder: (currency) => currency.name,
       subtitleBuilder: (currency) => currency.code,
+      searchHint: 'Search currencies',
     );
 
     if (picked == null) return;

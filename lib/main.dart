@@ -17,7 +17,7 @@ class MainApp extends StatefulWidget {
 class _MainAppState extends State<MainApp> {
   static const List<Widget> _pages = [CurrencyScreen(), UnitScreen()];
 
-  int _selectedIndex = 0;
+  int _selectedIndex = 1;
 
   void _onTabSelected(int index) {
     setState(() => _selectedIndex = index);
